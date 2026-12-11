@@ -353,6 +353,22 @@ export default function EmployeDetailScreen() {
           >
             <Menu.Item onPress={() => { setMenuVisible(false); rootNavigation?.navigate('ContratDocumentModal', { employe_id: employeId } as any); }}
               title="Créer un contrat" leadingIcon="file-plus-outline" />
+            <Menu.Item onPress={() => {
+                setMenuVisible(false);
+                // rootNavigation peut manquer si l'écran est ouvert depuis DetailModal
+                // (pile dédiée sous la racine) : navigation remonte l'arbre à défaut.
+                const target: any = rootNavigation ?? navigation;
+                target.navigate('SiteProfilForm', {
+                  prefill: {
+                    nom: employe.nom,
+                    prenom: employe.prenom,
+                    age: age ?? undefined,
+                    poste_recherche: getCategorieLabel(employe.categorie_emploi),
+                    zone_de_residence: employe.lieu_residence,
+                  },
+                });
+              }}
+              title="Publier sur le site" leadingIcon="web" />
             <Divider />
             <Menu.Item onPress={() => { setMenuVisible(false); handleDelete(); }}
               title="Supprimer" leadingIcon="delete" titleStyle={{ color: Colors.danger }} />

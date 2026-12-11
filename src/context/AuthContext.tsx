@@ -3,6 +3,7 @@ import React, { createContext, useContext, useState, useCallback, useEffect } fr
 import type { UserInfo } from '../types/navigation';
 import { initDatabase, logout as pbLogout } from '../database/service';
 import { getPocketBase } from '../database/pocketbase';
+import { siteLogout } from '../database/sitePocketBase';
 
 const SESSION_KEY = 'chrisroi_user_v1';
 
@@ -90,6 +91,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try { localStorage.removeItem(SESSION_KEY); } catch {}
     // Vide aussi le token PocketBase, sinon les appels API resteraient authentifiés.
     try { void pbLogout(); } catch {}
+    // Et la session du site public (écran Publication site).
+    try { siteLogout(); } catch {}
   }, []);
 
   return (

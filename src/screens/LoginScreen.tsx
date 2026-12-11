@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { TextInput, Dialog, Portal, Button } from 'react-native-paper';
 import { authenticateUser } from '../database/service';
+import { setSiteCredentials } from '../database/sitePocketBase';
 import { checkHealth, getPocketBaseUrl, setPocketBaseUrl } from '../database/pocketbase';
 import { logBackend } from '../utils/backendLogger';
 import { Colors, Spacing, Radius, Shadows } from '../theme';
@@ -56,6 +57,9 @@ export default function LoginScreen({ onLogin }: LoginScreenProps) {
       const user = await authenticateUser(username.trim(), password);
       if (user) {
         logBackend('Login', `✅ Connecté : ${user.prenom} ${user.nom} (${user.role})`, 'success');
+        // Garde les identifiants EN MÉMOIRE (jamais persistés) : ils servent à
+        // tenter la connexion silencieuse au PocketBase du site public.
+        setSiteCredentials(username.trim(), password);
         onLogin(user);
       } else {
         logBackend('Login', '⛔ Échec : identifiants incorrects', 'warn');

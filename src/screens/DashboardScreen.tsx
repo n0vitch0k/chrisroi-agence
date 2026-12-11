@@ -22,6 +22,7 @@ import {
   countCahierRappelsDue,
 } from '../database/service';
 import { Colors, Shadows, Radius } from '../theme';
+import { getSetting, setSetting } from '../database/localSettings';
 import { FORMATS_CONTRAT } from '../utils/constants';
 
 // Génération auto des alertes une seule fois par session (au premier passage
@@ -47,6 +48,7 @@ const QuickAction = ({
   badgeBg,
   badgeColor,
   alertCount = 0,
+  highlight,
   onPress,
 }: {
   icon: string;
@@ -59,13 +61,15 @@ const QuickAction = ({
   badgeColor?: string;
   /** Rappels en retard (cahier) — pastille absolue en haut à droite. */
   alertCount?: number;
+  /** Met la carte en avant (nouvelle fonctionnalité pas encore ouverte). */
+  highlight?: boolean;
   onPress: () => void;
 }) => {
   // Chromebook/large : 4 cartes par ligne au lieu de 2
   const { width } = useWindowDimensions();
   const cardStyle = width >= 900 ? styles.quickActionWide : undefined;
   return (
-  <TouchableOpacity style={[styles.quickAction, cardStyle]} onPress={onPress} activeOpacity={0.7}>
+  <TouchableOpacity style={[styles.quickAction, cardStyle, highlight && styles.quickActionNew]} onPress={onPress} activeOpacity={0.7}>
     <View style={[styles.quickIcon, { backgroundColor: iconBg }]}>
       <Text style={[styles.quickIconText, { color: iconColor }]}>{icon}</Text>
     </View>
@@ -130,6 +134,22 @@ export default function DashboardScreen({ user }: DashboardScreenProps) {
   const [registreCounts, setRegistreCounts] = useState({ fiches: 0, contrats: 0, employeurs: 0 });
   const [rappelsCahier, setRappelsCahier] = useState(0);
   const [showFormatModal, setShowFormatModal] = useState(false);
+  // Carte « Publier » mise en avant tant que la fonctionnalité n'a jamais été ouverte.
+  const [siteNew, setSiteNew] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    getSetting('site_publier_seen')
+      .then((v) => { if (!cancelled) setSiteNew(!v); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+
+  const openSite = () => {
+    setSiteNew(false);
+    setSetting('site_publier_seen', '1').catch(() => {});
+    navigateRoot('Site');
+  };
 
   const goNewContrat = (format: string) => {
     setShowFormatModal(false);
@@ -273,6 +293,19 @@ export default function DashboardScreen({ user }: DashboardScreenProps) {
             sub="Notes d'appels"
             alertCount={rappelsCahier}
             onPress={() => navigateRoot('CahierModal')}
+          />
+          {/* Publication sur le site public (offres + profils candidats). */}
+          <QuickAction
+            icon="🌐"
+            iconBg="#e8eef7"
+            iconColor="#0C1F3F"
+            title="Publier"
+            sub="Site web"
+            highlight={siteNew}
+            badgeText={siteNew ? 'Nouveau' : undefined}
+            badgeBg={Colors.primary}
+            badgeColor="#fff"
+            onPress={openSite}
           />
         </View>
 
@@ -435,6 +468,15 @@ const styles = StyleSheet.create({
   },
   // Chromebook/large : 4 cartes par ligne
   quickActionWide: { width: '23.5%' },
+  // Mise en avant « nouvelle fonctionnalité » (maquette v2 : carte surlignée).
+  quickActionNew: {
+    borderWidth: 2,
+    borderColor: Colors.primary,
+    shadowColor: 'rgba(196,90,42,0.18)',
+    shadowOpacity: 0.18,
+    shadowRadius: 16,
+    elevation: 4,
+  },
   quickIcon: {
     width: 44,
     height: 44,
