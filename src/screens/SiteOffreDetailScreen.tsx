@@ -1,12 +1,13 @@
 // ─── Publication site : détail d'une offre ────────────────────────────────
-import React, { useCallback, useState } from 'react';
+// Fil d'Ariane, statut « En ligne », erreurs intégrées (Alert muet sur web)
+// et confirmation de suppression compatible navigateur + mobile.
+import React, { useCallback, useRef, useState } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
   ActivityIndicator,
-  Alert,
   Linking,
   TouchableOpacity,
 } from 'react-native';
@@ -16,11 +17,14 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 import AppHeader from '../components/AppHeader';
 import SafeButton from '../components/SafeButton';
+import SiteBreadcrumb from '../components/SiteBreadcrumb';
+import SiteNotice from '../components/SiteNotice';
 import { Colors, Spacing, Radius, Shadows } from '../theme';
 import { formatDate, formatMoney } from '../utils/constants';
 import type { RootStackParamList } from '../types/navigation';
 import { SITE_PUBLIC_URL } from '../database/sitePocketBase';
 import { deleteSiteOffre, getSiteOffre, type SiteOffre } from '../database/siteService';
+import { confirmAction } from '../utils/dialogs';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'SiteOffreDetail'>;
 
@@ -36,16 +40,20 @@ function InfoRow({ icon, label, value }: { icon: string; label: string; value: s
 
 export default function SiteOffreDetailScreen({ navigation, route }: Props) {
   const offreId = route.params.id;
+  const scrollRef = useRef<ScrollView>(null);
   const [offre, setOffre] = useState<SiteOffre | null>(null);
   const [loading, setLoading] = useState(true);
   const [deleting, setDeleting] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       setOffre(await getSiteOffre(offreId));
     } catch (e: any) {
-      Alert.alert('Publication site', e?.message || "Impossible de charger l'offre.");
+      setLoadError(e?.message || "Impossible de charger l'offre.");
     } finally {
       setLoading(false);
     }
@@ -53,29 +61,28 @@ export default function SiteOffreDetailScreen({ navigation, route }: Props) {
 
   useFocusEffect(useCallback(() => { void load(); }, [load]));
 
-  const handleDelete = () => {
-    Alert.alert(
-      'Supprimer la publication ?',
-      "L'offre sera retirée du site public. Cette action est irréversible.",
-      [
-        { text: 'Annuler', style: 'cancel' },
-        {
-          text: 'Supprimer',
-          style: 'destructive',
-          onPress: async () => {
-            setDeleting(true);
-            try {
-              await deleteSiteOffre(offreId);
-              navigation.goBack();
-            } catch (e: any) {
-              Alert.alert('Erreur', e?.message || 'Suppression impossible.');
-            } finally {
-              setDeleting(false);
-            }
-          },
-        },
-      ],
-    );
+  const handleDelete = async () => {
+    const confirmed = await confirmAction({
+      title: 'Supprimer la publication ?',
+      message: "L'offre sera retirée du site public. Cette action est irréversible.",
+      confirmLabel: 'Supprimer',
+      destructive: true,
+    });
+    if (!confirmed) return;
+    setDeleting(true);
+    setActionError(null);
+    try {
+      await deleteSiteOffre(offreId);
+      navigation.goBack();
+    } catch (e: any) {
+      setActionError(e?.message || 'Suppression impossible.');
+      setDeleting(false);
+      scrollRef.current?.scrollTo({ y: 0, animated: true });
+    }
+  };
+
+  const openSite = () => {
+    Linking.openURL(SITE_PUBLIC_URL).catch(() => {});
   };
 
   return (
@@ -86,16 +93,43 @@ export default function SiteOffreDetailScreen({ navigation, route }: Props) {
         showBack
         onBack={() => navigation.goBack()}
       />
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <SiteBreadcrumb
+        items={[
+          { label: 'Publication', onPress: () => navigation.navigate('Site') },
+          { label: 'Offres', onPress: () => navigation.navigate('Site') },
+          { label: 'Détail de l\u2019offre' },
+        ]}
+      />
+      <ScrollView ref={scrollRef} contentContainerStyle={styles.scrollContent}>
         {loading ? (
           <ActivityIndicator style={styles.loader} size="large" color={Colors.primary} />
+        ) : loadError ? (
+          <SiteNotice
+            tone="error"
+            title="Chargement impossible"
+            message={loadError}
+            action={{ label: 'Réessayer', onPress: () => void load() }}
+          />
         ) : !offre ? (
           <View style={styles.emptyBox}>
             <Text style={styles.emptyText}>Offre introuvable.</Text>
           </View>
         ) : (
           <>
+            {actionError && (
+              <SiteNotice
+                tone="error"
+                title="Action impossible"
+                message={actionError}
+                style={styles.notice}
+              />
+            )}
+
             <View style={styles.heroCard}>
+              <View style={styles.liveRow}>
+                <View style={styles.liveDot} />
+                <Text style={styles.liveText}>En ligne sur le site public</Text>
+              </View>
               <Text style={styles.heroTitle}>{offre.titre || '(sans titre)'}</Text>
               <View style={styles.badges}>
                 {!!offre.metier && <Text style={styles.badge}>{offre.metier}</Text>}
@@ -133,14 +167,14 @@ export default function SiteOffreDetailScreen({ navigation, route }: Props) {
 
             <View style={styles.actions}>
               <SafeButton onPress={() => navigation.navigate('SiteOffreForm', { id: offreId })}>
-                Modifier
+                Modifier l'offre
               </SafeButton>
               <SafeButton mode="outlined" onPress={handleDelete} loading={deleting} disabled={deleting} color={Colors.danger}>
                 Supprimer la publication
               </SafeButton>
               <TouchableOpacity
                 style={styles.linkRow}
-                onPress={() => Linking.openURL(SITE_PUBLIC_URL)}
+                onPress={openSite}
                 activeOpacity={0.7}
               >
                 <Icon name="open-in-new" size={16} color={Colors.textMuted} />
@@ -158,6 +192,7 @@ export default function SiteOffreDetailScreen({ navigation, route }: Props) {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.bg },
   scrollContent: { padding: Spacing.lg, paddingBottom: 40 },
+  notice: { marginBottom: Spacing.md },
   loader: { marginTop: Spacing.xxl },
   emptyBox: { alignItems: 'center', paddingVertical: Spacing.xxl },
   emptyText: { fontSize: 14, color: Colors.textMuted },
@@ -170,6 +205,9 @@ const styles = StyleSheet.create({
     padding: Spacing.lg,
     ...Shadows.card,
   },
+  liveRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: Spacing.xs },
+  liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: Colors.success },
+  liveText: { fontSize: 10, fontWeight: '700', color: Colors.successDark, textTransform: 'uppercase', letterSpacing: 0.4 },
   heroTitle: { fontSize: 20, fontWeight: '800', color: Colors.text, lineHeight: 27 },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: Spacing.sm },
   badge: {

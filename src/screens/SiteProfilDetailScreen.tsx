@@ -1,12 +1,13 @@
 // ─── Publication site : détail d'un profil candidat ───────────────────────
-import React, { useCallback, useState } from 'react';
+// Fil d'Ariane, statut « En ligne », erreurs intégrées et confirmation de
+// suppression compatible navigateur + mobile.
+import React, { useCallback, useRef, useState } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
   ActivityIndicator,
-  Alert,
   Linking,
   Image,
   TouchableOpacity,
@@ -17,15 +18,19 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 import AppHeader from '../components/AppHeader';
 import SafeButton from '../components/SafeButton';
+import SiteBreadcrumb from '../components/SiteBreadcrumb';
+import SiteNotice from '../components/SiteNotice';
 import { Colors, Spacing, Radius, Shadows } from '../theme';
 import { formatDate, formatMoney } from '../utils/constants';
 import type { RootStackParamList } from '../types/navigation';
+import { SITE_PUBLIC_URL } from '../database/sitePocketBase';
 import {
   deleteSiteProfil,
   getSiteFileUrl,
   getSiteProfil,
   type SiteProfil,
 } from '../database/siteService';
+import { confirmAction, showAlert } from '../utils/dialogs';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'SiteProfilDetail'>;
 
@@ -41,17 +46,21 @@ function InfoRow({ icon, label, value }: { icon: string; label: string; value: s
 
 export default function SiteProfilDetailScreen({ navigation, route }: Props) {
   const profilId = route.params.id;
+  const scrollRef = useRef<ScrollView>(null);
   const [profil, setProfil] = useState<SiteProfil | null>(null);
   const [loading, setLoading] = useState(true);
   const [deleting, setDeleting] = useState(false);
   const [imgError, setImgError] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       setProfil(await getSiteProfil(profilId));
     } catch (e: any) {
-      Alert.alert('Publication site', e?.message || 'Impossible de charger le profil.');
+      setLoadError(e?.message || 'Impossible de charger le profil.');
     } finally {
       setLoading(false);
     }
@@ -59,29 +68,33 @@ export default function SiteProfilDetailScreen({ navigation, route }: Props) {
 
   useFocusEffect(useCallback(() => { void load(); }, [load]));
 
-  const handleDelete = () => {
-    Alert.alert(
-      'Supprimer la publication ?',
-      'Le profil sera retiré du site public. Cette action est irréversible.',
-      [
-        { text: 'Annuler', style: 'cancel' },
-        {
-          text: 'Supprimer',
-          style: 'destructive',
-          onPress: async () => {
-            setDeleting(true);
-            try {
-              await deleteSiteProfil(profilId);
-              navigation.goBack();
-            } catch (e: any) {
-              Alert.alert('Erreur', e?.message || 'Suppression impossible.');
-            } finally {
-              setDeleting(false);
-            }
-          },
-        },
-      ],
-    );
+  const handleDelete = async () => {
+    const confirmed = await confirmAction({
+      title: 'Supprimer la publication ?',
+      message: 'Le profil sera retiré du site public. Cette action est irréversible.',
+      confirmLabel: 'Supprimer',
+      destructive: true,
+    });
+    if (!confirmed) return;
+    setDeleting(true);
+    setActionError(null);
+    try {
+      await deleteSiteProfil(profilId);
+      navigation.goBack();
+    } catch (e: any) {
+      setActionError(e?.message || 'Suppression impossible.');
+      setDeleting(false);
+      scrollRef.current?.scrollTo({ y: 0, animated: true });
+    }
+  };
+
+  const openCv = () => {
+    if (!cvUrl) return;
+    Linking.openURL(cvUrl).catch(() => showAlert('CV', 'Impossible d\u2019ouvrir le fichier.'));
+  };
+
+  const openSite = () => {
+    Linking.openURL(SITE_PUBLIC_URL).catch(() => {});
   };
 
   const photoUrl = profil
@@ -100,16 +113,43 @@ export default function SiteProfilDetailScreen({ navigation, route }: Props) {
         showBack
         onBack={() => navigation.goBack()}
       />
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <SiteBreadcrumb
+        items={[
+          { label: 'Publication', onPress: () => navigation.navigate('Site') },
+          { label: 'Profils', onPress: () => navigation.navigate('Site') },
+          { label: 'Détail du profil' },
+        ]}
+      />
+      <ScrollView ref={scrollRef} contentContainerStyle={styles.scrollContent}>
         {loading ? (
           <ActivityIndicator style={styles.loader} size="large" color={Colors.primary} />
+        ) : loadError ? (
+          <SiteNotice
+            tone="error"
+            title="Chargement impossible"
+            message={loadError}
+            action={{ label: 'Réessayer', onPress: () => void load() }}
+          />
         ) : !profil ? (
           <View style={styles.emptyBox}>
             <Text style={styles.emptyText}>Profil introuvable.</Text>
           </View>
         ) : (
           <>
+            {actionError && (
+              <SiteNotice
+                tone="error"
+                title="Action impossible"
+                message={actionError}
+                style={styles.notice}
+              />
+            )}
+
             <View style={styles.heroCard}>
+              <View style={styles.liveRow}>
+                <View style={styles.liveDot} />
+                <Text style={styles.liveText}>En ligne sur le site public</Text>
+              </View>
               {photoUrl && !imgError ? (
                 <Image source={{ uri: photoUrl }} style={styles.photo} onError={() => setImgError(true)} />
               ) : (
@@ -152,7 +192,7 @@ export default function SiteProfilDetailScreen({ navigation, route }: Props) {
             {!!cvUrl && (
               <TouchableOpacity
                 style={styles.cvRow}
-                onPress={() => Linking.openURL(cvUrl)}
+                onPress={openCv}
                 activeOpacity={0.7}
               >
                 <Icon name="file-pdf-box" size={28} color={Colors.danger} />
@@ -166,11 +206,15 @@ export default function SiteProfilDetailScreen({ navigation, route }: Props) {
 
             <View style={styles.actions}>
               <SafeButton onPress={() => navigation.navigate('SiteProfilForm', { id: profilId })}>
-                Modifier
+                Modifier le profil
               </SafeButton>
               <SafeButton mode="outlined" onPress={handleDelete} loading={deleting} disabled={deleting} color={Colors.danger}>
                 Supprimer la publication
               </SafeButton>
+              <TouchableOpacity style={styles.linkRow} onPress={openSite} activeOpacity={0.7}>
+                <Icon name="open-in-new" size={16} color={Colors.textMuted} />
+                <Text style={styles.linkText}>Voir le site public</Text>
+              </TouchableOpacity>
             </View>
           </>
         )}
@@ -183,6 +227,7 @@ export default function SiteProfilDetailScreen({ navigation, route }: Props) {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.bg },
   scrollContent: { padding: Spacing.lg, paddingBottom: 40 },
+  notice: { marginBottom: Spacing.md },
   loader: { marginTop: Spacing.xxl },
   emptyBox: { alignItems: 'center', paddingVertical: Spacing.xxl },
   emptyText: { fontSize: 14, color: Colors.textMuted },
@@ -196,6 +241,9 @@ const styles = StyleSheet.create({
     padding: Spacing.lg,
     ...Shadows.card,
   },
+  liveRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: Spacing.sm },
+  liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: Colors.success },
+  liveText: { fontSize: 10, fontWeight: '700', color: Colors.successDark, textTransform: 'uppercase', letterSpacing: 0.4 },
   photo: { width: 88, height: 88, borderRadius: 44, backgroundColor: Colors.surfaceAlt, marginBottom: Spacing.sm },
   photoPlaceholder: { alignItems: 'center', justifyContent: 'center' },
   photoInitials: { fontSize: 28, fontWeight: '800', color: Colors.primary },
@@ -259,4 +307,12 @@ const styles = StyleSheet.create({
   cvHint: { fontSize: 11, color: Colors.textTertiary },
 
   actions: { gap: Spacing.sm, marginTop: Spacing.lg },
+  linkRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: Spacing.sm,
+  },
+  linkText: { fontSize: 13, color: Colors.textMuted, fontWeight: '600' },
 });
