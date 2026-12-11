@@ -14,6 +14,8 @@ interface FormFieldProps {
   placeholder?: string;
   keyboardType?: 'default' | 'email-address' | 'numeric' | 'phone-pad';
   autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
+  autoCorrect?: boolean;
+  secureTextEntry?: boolean;
   disabled?: boolean;
   right?: React.ReactNode;
   style?: ViewStyle;
@@ -30,6 +32,8 @@ export default function FormField({
   placeholder,
   keyboardType,
   autoCapitalize,
+  autoCorrect,
+  secureTextEntry,
   disabled,
   right,
   style,
@@ -47,6 +51,8 @@ export default function FormField({
         placeholder={placeholder}
         keyboardType={keyboardType}
         autoCapitalize={autoCapitalize}
+        autoCorrect={autoCorrect}
+        secureTextEntry={secureTextEntry}
         multiline={multiline}
         numberOfLines={numberOfLines}
         disabled={disabled}

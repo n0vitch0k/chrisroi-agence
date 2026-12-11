@@ -23,6 +23,13 @@ export type RootStackParamList = {
   JournalModal: undefined;
   /** Notes d'appels / renseignements — partagées par tout le personnel. */
   CahierModal: undefined;
+  // ─── Publication sur le site public (PocketBase api.chrisroiagence.com) ───
+  Site: undefined;
+  SiteOffreForm: { id?: string; prefill?: Record<string, any> } | undefined;
+  SiteProfilForm: { id?: string; prefill?: Record<string, any> } | undefined;
+  SiteOffreDetail: { id: string };
+  SiteProfilDetail: { id: string };
+  SiteMessageDetail: { id: string };
   Scan: undefined;
   /** Détail ouvert depuis une modale/onglet externe : pile dédiée, back = retour à l'appelant. */
   DetailModal: NavigatorScreenParams<EmployesStackParamList>;

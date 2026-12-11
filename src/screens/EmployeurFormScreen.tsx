@@ -415,6 +415,27 @@ export default function EmployeurFormScreen() {
     ]);
   };
 
+  // ── Publication d'une offre sur le site public (écran Site, pile racine) ──
+  const handlePublierSite = () => {
+    const root = navigation.getParent()?.getParent();
+    if (!root) return;
+    const description = [
+      formData.nom_complet
+        ? `Employeur : ${formData.nom_complet} (${formData.type_besoin}).`
+        : '',
+      formData.telephone ? `Contact : ${formData.telephone}.` : '',
+      formData.salaire_propose ? `Salaire proposé : ${formData.salaire_propose} FCFA.` : '',
+      formData.notes || '',
+    ].filter(Boolean).join('\n');
+    root.navigate('SiteOffreForm', {
+      prefill: {
+        titre: `Besoin de personnel${formData.nom_complet ? ` - ${formData.nom_complet}` : ''}`,
+        lieu: formData.adresse,
+        description,
+      },
+    });
+  };
+
   return (
     <KeyboardAvoidingView
       style={styles.container}
@@ -709,6 +730,13 @@ export default function EmployeurFormScreen() {
 
         {/* ─── Bouton de soumission ─── */}
         <SafeButton
+          mode="outlined"
+          onPress={handlePublierSite}
+          style={styles.publishButton}
+        >
+          Publier une offre sur le site
+        </SafeButton>
+        <SafeButton
           mode="contained"
           onPress={handleSubmit}
           loading={loading}
@@ -924,6 +952,11 @@ const styles = StyleSheet.create({
   docTileDownload: { position: 'absolute', top: 4, left: 4, width: 22, height: 22, borderRadius: 11, backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: Colors.primary + '30', alignItems: 'center', justifyContent: 'center' },
 
   /* ─── Submit Button ─── */
+  publishButton: {
+    marginTop: Spacing.sm,
+    borderRadius: Radius.md,
+    borderColor: Colors.primary,
+  },
   submitButton: {
     marginTop: Spacing.sm,
     borderRadius: Radius.md,
