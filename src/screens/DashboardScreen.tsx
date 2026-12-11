@@ -24,6 +24,11 @@ import {
 import { Colors, Shadows, Radius } from '../theme';
 import { getSetting, setSetting } from '../database/localSettings';
 import { FORMATS_CONTRAT } from '../utils/constants';
+import { countUnreadSiteMessages } from '../database/siteService';
+import {
+  getSiteMessageUnreadSnapshot,
+  subscribeSiteMessageUnread,
+} from '../utils/siteMessageAlerts';
 
 // Génération auto des alertes une seule fois par session (au premier passage
 // sur le Dashboard, donc à chaque ouverture de l'app).
@@ -136,6 +141,8 @@ export default function DashboardScreen({ user }: DashboardScreenProps) {
   const [showFormatModal, setShowFormatModal] = useState(false);
   // Carte « Publier » mise en avant tant que la fonctionnalité n'a jamais été ouverte.
   const [siteNew, setSiteNew] = useState(false);
+  // Messages du site non traités (pastille sur la carte Publier).
+  const [siteUnread, setSiteUnread] = useState(() => getSiteMessageUnreadSnapshot());
 
   useEffect(() => {
     let cancelled = false;
@@ -144,6 +151,9 @@ export default function DashboardScreen({ user }: DashboardScreenProps) {
       .catch(() => {});
     return () => { cancelled = true; };
   }, []);
+
+  // Arrivées de messages du site en direct (surveillance démarrée par AuthContext).
+  useEffect(() => subscribeSiteMessageUnread((count) => setSiteUnread(count)), []);
 
   const openSite = () => {
     setSiteNew(false);
@@ -162,9 +172,10 @@ export default function DashboardScreen({ user }: DashboardScreenProps) {
         // télécharge plus les 41 fiches + 28 employeurs + 22 contrats avec
         // leur `expand` (~91 ko et 3 tableaux en mémoire) pour en faire un
         // `.length` : getRegistreCounts() demande 3 lignes de 24 octets.
-        const [counts, rappelsCahierData] = await Promise.all([
+        const [counts, rappelsCahierData, siteUnreadData] = await Promise.all([
           getRegistreCounts(),
           countCahierRappelsDue(),
+          countUnreadSiteMessages().catch(() => 0),
         ]);
         setRegistreCounts(counts);
         // Pastille de rappel : « rappel du jour ou dépassé », pas « rappel à
@@ -172,6 +183,7 @@ export default function DashboardScreen({ user }: DashboardScreenProps) {
         // et l'agent ne le regarderait plus. Le compte vient du serveur (COUNT),
         // pas d'un chargement complet du cahier.
         setRappelsCahier(rappelsCahierData || 0);
+        setSiteUnread(siteUnreadData || 0);
       } catch (error) {
         console.error('Error loading dashboard data:', error);
       } finally {
@@ -302,7 +314,8 @@ export default function DashboardScreen({ user }: DashboardScreenProps) {
             title="Publier"
             sub="Site web"
             highlight={siteNew}
-            badgeText={siteNew ? 'Nouveau' : undefined}
+            alertCount={siteUnread}
+            badgeText={siteUnread === 0 && siteNew ? 'Nouveau' : undefined}
             badgeBg={Colors.primary}
             badgeColor="#fff"
             onPress={openSite}

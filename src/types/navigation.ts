@@ -29,6 +29,7 @@ export type RootStackParamList = {
   SiteProfilForm: { id?: string; prefill?: Record<string, any> } | undefined;
   SiteOffreDetail: { id: string };
   SiteProfilDetail: { id: string };
+  SiteMessageDetail: { id: string };
   Scan: undefined;
   /** Détail ouvert depuis une modale/onglet externe : pile dédiée, back = retour à l'appelant. */
   DetailModal: NavigatorScreenParams<EmployesStackParamList>;

@@ -44,6 +44,7 @@ import SiteOffreFormScreen from './src/screens/SiteOffreFormScreen';
 import SiteProfilFormScreen from './src/screens/SiteProfilFormScreen';
 import SiteOffreDetailScreen from './src/screens/SiteOffreDetailScreen';
 import SiteProfilDetailScreen from './src/screens/SiteProfilDetailScreen';
+import SiteMessageDetailScreen from './src/screens/SiteMessageDetailScreen';
 import AnimatedSplash from './src/components/AnimatedSplash';
 
 const RootStack = createNativeStackNavigator<RootStackParamList>();
@@ -337,6 +338,11 @@ function AppContent() {
               <RootStack.Screen
                 name="SiteProfilDetail"
                 component={SiteProfilDetailScreen}
+                options={{ headerShown: false }}
+              />
+              <RootStack.Screen
+                name="SiteMessageDetail"
+                component={SiteMessageDetailScreen}
                 options={{ headerShown: false }}
               />
               <RootStack.Screen

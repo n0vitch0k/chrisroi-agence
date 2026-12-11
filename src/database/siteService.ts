@@ -7,7 +7,7 @@
 //                       salaire_souhaite, zone_de_residence,
 //                       type_de_contrat_recherche, experience, cv
 // Champ obligatoire = exigé par les règles de validation du serveur.
-import { getSitePocketBase, SITE_PB_URL } from './sitePocketBase';
+import { getSitePocketBase, trySilentSiteAuth, SITE_PB_URL } from './sitePocketBase';
 import { safeLocalUri } from './service';
 
 // ─── Types ────────────────────────────────────────────────
@@ -67,6 +67,25 @@ export interface SiteProfilInput {
   zone_de_residence: string;
   type_de_contrat_recherche: string;
   experience: string;
+}
+
+/** Message envoyé par un visiteur via le site public (collection contact_messages). */
+export interface SiteMessage {
+  id: string;
+  nom: string;
+  prenom: string;
+  email: string;
+  telephone: string;
+  type_demande: string;
+  /** Champ `editor` PocketBase : contient du HTML, à convertir via siteMessageHtmlToText. */
+  message: string;
+  date_envoi: string;
+  traite: boolean;
+  reference_id: string;
+  reference_type: string;
+  source: string;
+  created: string;
+  updated: string;
 }
 
 export interface SiteListResult<T> {
@@ -244,4 +263,125 @@ export const updateSiteProfil = async (
 export const deleteSiteProfil = async (id: string): Promise<void> =>
   withSiteErrors(async () => {
     await getSitePocketBase().collection('profils_candidats').delete(id);
+  });
+
+// ─── Messages des visiteurs du site (contact_messages) ───
+// Règles serveur live : création publique (formulaire du site), lecture /
+// modification / suppression réservées aux comptes `admins` authentifiés.
+// La connexion est assurée en arrière-plan (compte dédié APK) par
+// trySilentSiteAuth() avant chaque appel.
+
+const ensureSiteSession = async (): Promise<void> => {
+  if (!getSitePocketBase().authStore.isValid) await trySilentSiteAuth();
+};
+
+const MESSAGE_TYPE_LABELS: Record<string, string> = {
+  candidat: 'Candidat',
+  recruteur: 'Recruteur',
+  contact: 'Contact',
+  interet_offre: 'Intérêt offre',
+  interet_candidat: 'Intérêt profil',
+};
+
+export const getSiteMessageTypeLabel = (type?: string | null): string =>
+  MESSAGE_TYPE_LABELS[type || ''] || type || 'Message';
+
+const MESSAGE_SOURCE_LABELS: Record<string, string> = {
+  contact_form: 'Formulaire de contact',
+  offre_modal: 'Modale offre',
+  candidat_modal: 'Modale profil candidat',
+  other: 'Autre',
+};
+
+export const getSiteMessageSourceLabel = (source?: string | null): string =>
+  MESSAGE_SOURCE_LABELS[source || ''] || source || '-';
+
+/** Le champ `message` est un éditeur riche (HTML) : on le rend en texte lisible. */
+export const siteMessageHtmlToText = (html?: string | null): string => {
+  if (!html) return '';
+  return html
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|li|h[1-6])>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&amp;/gi, '&')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+};
+
+export const listSiteMessages = async (
+  page = 1,
+  perPage = 50,
+  search = '',
+  unreadOnly = false,
+): Promise<SiteListResult<SiteMessage>> =>
+  withSiteErrors(async () => {
+    await ensureSiteSession();
+    const pb = getSitePocketBase();
+    const parts: string[] = [];
+    if (unreadOnly) parts.push('traite = false');
+    const q = escapeFilter(search.trim());
+    if (q) {
+      parts.push(
+        `(nom ~ "${q}" || prenom ~ "${q}" || email ~ "${q}" || telephone ~ "${q}" || message ~ "${q}")`,
+      );
+    }
+    const options: { sort: string; filter?: string } = { sort: '-created' };
+    if (parts.length) options.filter = parts.join(' && ');
+    const res = await pb.collection('contact_messages').getList<SiteMessage>(page, perPage, options);
+    return {
+      items: res.items,
+      totalItems: res.totalItems,
+      page: res.page,
+      totalPages: res.totalPages,
+    };
+  });
+
+/** Nombre de messages non traités (badge Dashboard / onglet Messages). */
+export const countUnreadSiteMessages = async (): Promise<number> =>
+  withSiteErrors(async () => {
+    await ensureSiteSession();
+    const res = await getSitePocketBase()
+      .collection('contact_messages')
+      .getList<SiteMessage>(1, 1, { filter: 'traite = false' });
+    return res.totalItems;
+  });
+
+/** Ids (et expéditeur/type) des messages non traités — base de la surveillance d'arrivée. */
+export const listUnreadSiteMessages = async (perPage = 50): Promise<SiteMessage[]> =>
+  withSiteErrors(async () => {
+    await ensureSiteSession();
+    const res = await getSitePocketBase()
+      .collection('contact_messages')
+      .getList<SiteMessage>(1, perPage, {
+        filter: 'traite = false',
+        sort: '-created',
+        fields: 'id,nom,prenom,type_demande',
+      });
+    return res.items;
+  });
+
+export const getSiteMessage = async (id: string): Promise<SiteMessage> =>
+  withSiteErrors(async () => {
+    await ensureSiteSession();
+    return getSitePocketBase().collection('contact_messages').getOne<SiteMessage>(id);
+  });
+
+/** Bascule le statut « traité » (pris en charge par l'agence — pas juste lu). */
+export const setSiteMessageTraite = async (id: string, traite: boolean): Promise<SiteMessage> =>
+  withSiteErrors(async () => {
+    await ensureSiteSession();
+    return getSitePocketBase()
+      .collection('contact_messages')
+      .update<SiteMessage>(id, { traite });
+  });
+
+export const deleteSiteMessage = async (id: string): Promise<void> =>
+  withSiteErrors(async () => {
+    await ensureSiteSession();
+    await getSitePocketBase().collection('contact_messages').delete(id);
   });
